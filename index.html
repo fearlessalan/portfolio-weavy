@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Portfolio – Scroll Wavy Premium</title>
+<script src="https://cdn.tailwindcss.com"></script>
+
+<style>
+    /* ---------------------------------
+       BASE & RESET
+       --------------------------------- */
+    html { font-family: 'Inter', sans-serif; }
+    body {
+        margin: 0;
+        /* Hauteur virtuelle énorme pour scroller longtemps */
+        height: 500vh;
+        overflow-x: hidden;
+        background: #f4f4f6;
+    }
+
+    /* Le container fixe qui sert de fenêtre sur le monde */
+    #parallax-viewport {
+        position: fixed;
+        inset: 0;
+        overflow: hidden;
+        background: white;
+        z-index: 1;
+    }
+
+    /* SVG qui contient la courbe */
+    #main-svg {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        /* La hauteur doit matcher la hauteur du body virtuel */
+        height: 500vh;
+        pointer-events: none;
+        /* On ne transitionne plus ici via CSS, on va tout contrôler en JS pour être synchro au pixel près */
+    }
+
+    #black-area { fill: #0c0c0c; }
+    #visible-line {
+        fill: none;
+        stroke: #ef4444;
+        stroke-width: 4;
+        filter: drop-shadow(0 0 5px rgba(255,255,255,.5));
+    }
+
+    /* La balle "suiveuse" */
+    #ball {
+        position: absolute;
+        width: 42px;
+        height: 42px;
+        border-radius: 50%;
+        background: linear-gradient(135deg, #f97316, #fb923c);
+        /* Centrage du point d'ancrage */
+        transform: translate(-50%, -50%);
+        box-shadow: 0 0 25px rgba(250,120,20,.8);
+        z-index: 10;
+        cursor: pointer;
+    }
+    #ball::after {
+        content: '⬇';
+        position: absolute;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: white;
+        font-size: 1.1rem;
+        font-weight: bold;
+    }
+
+    /* ---------------------------------
+       CONTENT SECTIONS (Positionnement Absolu Dynamique)
+       --------------------------------- */
+    .content-anchor {
+        position: absolute;
+        top: 0;
+        left: 0;
+        /* On ne fixe pas la taille, c'est juste un point d'ancrage */
+        width: 0;
+        height: 0;
+        overflow: visible;
+        pointer-events: none; /* Laisse passer les clics vers le fond */
+        z-index: 5;
+        /* La transition d'opacité est gérée par le CSS pour la fluidité, 
+           mais la position sera brute (JS) pour coller au scroll */
+    }
+
+    .content-box {
+        width: 380px;
+        padding: 2rem;
+        border-radius: 1rem;
+        box-shadow: 0 10px 30px rgba(0,0,0,.12);
+        text-align: center;
+        /* Centrage vertical par rapport au point d'ancrage */
+        transform: translateY(-50%);
+        pointer-events: auto; /* Réactive les clics sur le texte */
+    }
+
+    /* Styles spécifiques gauche/droite */
+    /* Le point d'ancrage sera sur la ligne. On déplace la boite à gauche ou à droite. */
+    
+    .left-anchor .content-box {
+        background: rgba(12,12,12,.92);
+        color: white;
+        /* On décale la boite vers la gauche du point d'ancrage */
+        margin-left: -420px; /* 380px width + 40px gap */
+        border-right: 3px solid #ef4444; /* Petit accent visuel vers la ligne */
+    }
+
+    .right-anchor .content-box {
+        background: rgba(255,255,255,.95);
+        color: #111;
+        /* On décale la boite vers la droite du point d'ancrage */
+        margin-left: 40px; /* 40px gap */
+        border-left: 3px solid #ef4444;
+    }
+
+    /* Scroll indicator */
+    .scroll-indicator {
+        position: fixed;
+        bottom: 18px;
+        left: 50%;
+        transform: translateX(-50%);
+        padding: .5rem 1.2rem;
+        background: rgba(255,255,255,.85);
+        backdrop-filter: blur(10px);
+        border-radius: 50px;
+        box-shadow: 0 5px 15px rgba(0,0,0,.25);
+        font-size: .85rem;
+        z-index: 20;
+        animation: pulse 2s infinite;
+    }
+
+    @keyframes pulse {
+        0% { box-shadow: 0 0 0 0 rgba(255,100,20,.6); }
+        50% { box-shadow: 0 0 0 18px rgba(255,100,20,0); }
+        100% { box-shadow: 0 0 0 0 rgba(255,100,20,.6); }
+    }
+</style>
+</head>
+<body>
+
+<div id="parallax-viewport">
+
+    <!-- Le SVG fait toute la hauteur (500vh) et bouge avec le scroll -->
+    <svg id="main-svg" xmlns="http://www.w3.org/2000/svg">
+        <path id="black-area"></path>
+        <path id="visible-line"></path>
+    </svg>
+
+    <!-- CONTENT SECTIONS :
+         Elles ne sont plus des sections de 100vh.
+         Ce sont des ancres (div) qui seront positionnées précisément sur la courbe via JS.
+    -->
+    
+    <!-- Ancre 0 : Gauche -->
+    <div id="anchor-0" class="content-anchor left-anchor">
+        <div class="content-box">
+            <h1 class="text-3xl font-bold mb-2">Jean Dupont</h1>
+            <p class="text-xl text-red-400">Développeur Full Stack</p>
+            <p class="mt-4 text-sm opacity-75">
+                Outils fiables. Code maîtrisé.
+            </p>
+        </div>
+    </div>
+
+    <!-- Ancre 1 : Droite -->
+    <div id="anchor-1" class="content-anchor right-anchor">
+        <div class="content-box">
+            <h2 class="text-2xl font-semibold mb-3 text-red-600">Approche</h2>
+            <p class="mb-4">
+                Stabilité > Hype. React, Node, SQL.
+            </p>
+            <div class="flex justify-center space-x-2">
+                <span class="px-2 py-1 bg-gray-200 rounded text-xs">#Dev</span>
+                <span class="px-2 py-1 bg-gray-200 rounded text-xs">#Architecture</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Ancre 2 : Gauche -->
+    <div id="anchor-2" class="content-anchor left-anchor">
+        <div class="content-box">
+            <h2 class="text-2xl font-semibold mb-3">Projet Alpha</h2>
+            <p class="text-red-400">Dashboard SaaS</p>
+            <p class="mt-4 text-sm opacity-75">
+                Performance temps réel. Zero lag.
+            </p>
+        </div>
+    </div>
+
+    <!-- Ancre 3 : Droite -->
+    <div id="anchor-3" class="content-anchor right-anchor">
+        <div class="content-box">
+            <h3 class="text-xl font-medium mb-3">Tech Stack</h3>
+            <ul class="list-disc list-inside text-left mx-auto max-w-xs space-y-1 text-sm">
+                <li>Vite + React</li>
+                <li>Supabase</li>
+                <li>Stripe</li>
+            </ul>
+        </div>
+    </div>
+
+    <!-- Ancre 4 : Gauche -->
+    <div id="anchor-4" class="content-anchor left-anchor">
+        <div class="content-box">
+            <h2 class="text-2xl font-semibold mb-3">Projet Beta</h2>
+            <p class="text-red-400">E-commerce Headless</p>
+            <p class="mt-4 text-sm opacity-75">
+                Shopify + Next.js. Conversion max.
+            </p>
+        </div>
+    </div>
+
+    <!-- Ancre 5 : Droite -->
+    <div id="anchor-5" class="content-anchor right-anchor">
+        <div class="content-box">
+            <h3 class="text-xl font-medium mb-3">Tech Stack</h3>
+            <ul class="list-disc list-inside text-left mx-auto max-w-xs space-y-1 text-sm">
+                <li>Next.js 14</li>
+                <li>Tailwind</li>
+                <li>Redis</li>
+            </ul>
+        </div>
+    </div>
+
+    <!-- Ancre 6 : Gauche -->
+    <div id="anchor-6" class="content-anchor left-anchor">
+        <div class="content-box">
+            <h2 class="text-2xl font-semibold mb-3">Vision</h2>
+            <p class="text-red-400">Green IT & Performance</p>
+            <p class="mt-4 text-sm opacity-75">
+                Moins de ressources, plus d'impact.
+            </p>
+        </div>
+    </div>
+
+    <!-- Ancre 7 : Droite -->
+    <div id="anchor-7" class="content-anchor right-anchor">
+        <div class="content-box">
+            <h3 class="text-xl font-medium mb-3">Contact</h3>
+            <p>Email : <a class="text-red-600 font-bold" href="mailto:contact@pro.com">contact@pro.com</a></p>
+            <p class="text-sm mt-2">Dispo pour freelance.</p>
+        </div>
+    </div>
+
+    <!-- Balle curseur -->
+    <a id="ball" href="/cv.pdf" download></a>
+
+    <div class="scroll-indicator">
+        Scrollez
+    </div>
+
+</div>
+
+<script>
+    const mainSvg = document.getElementById("main-svg");
+    const blackArea = document.getElementById("black-area");
+    const visibleLine = document.getElementById("visible-line");
+    const ball = document.getElementById("ball");
+    
+    // On récupère nos ancres
+    const anchors = [...Array(8)].map((_, i) => document.getElementById(`anchor-${i}`));
+
+    const WAVES = 8;
+    const TOTAL_VH = 500; 
+    let pathLength = 0;
+    
+    // Positions relatives (0 à 1) sur la courbe où on veut attacher les ancres
+    // On vise le milieu de chaque "segment" de vague
+    // Segment 1 : 0 -> 1/8. Milieu approx : 0.5/8
+    const anchorPoints = Array.from({length: WAVES}, (_, i) => (i + 0.5) / WAVES);
+
+    function drawCurve() {
+        const width = innerWidth;
+        const fullHeight = (TOTAL_VH / 100) * innerHeight;
+
+        const cx = width / 2;
+        const amp = Math.min(width * .15, 100); // Amplitude de l'onde
+        const h = fullHeight / WAVES;
+
+        let cmd = "";
+        let left = false;
+
+        for (let i = 1; i <= WAVES; i++) {
+            const y0 = (i - 1) * h;
+            const y1 = i * h;
+            // Points de contrôle de Bézier
+            const cpX = left ? cx - amp : cx + amp;
+            
+            // Note : j'ajuste légèrement les points de contrôle pour une vague plus "profonde"
+            cmd += ` C ${cpX} ${y0 + h/3}, ${cpX} ${y0 + 2*h/3}, ${cx} ${y1}`;
+            left = !left;
+        }
+
+        visibleLine.setAttribute("d", `M ${cx} 0${cmd}`);
+        blackArea.setAttribute("d", `M 0 0 L ${cx} 0${cmd} L 0 ${fullHeight} Z`);
+        
+        // Update ViewBox pour matcher la taille réelle
+        mainSvg.setAttribute("viewBox", `0 0 ${width} ${fullHeight}`);
+
+        pathLength = visibleLine.getTotalLength();
+    }
+
+    function animate() {
+        const st = scrollY;
+        const maxScroll = document.body.scrollHeight - innerHeight;
+        
+        // 1. Bouger le SVG global vers le haut (effet scroll naturel)
+        // On le translate de -st. 
+        // Ainsi, le point Y=1000 du SVG se retrouve à l'écran quand on scrolle de 1000.
+        mainSvg.style.transform = `translateY(${-st}px)`;
+
+        // 2. Bouger la Balle
+        const p = Math.min(Math.max(st / maxScroll, 0), 1);
+        const ballPos = visibleLine.getPointAtLength(pathLength * p);
+        
+        // La balle est positionnée par rapport au viewport
+        // Sa position Y réelle dans le SVG est ballPos.y. 
+        // Sa position écran est ballPos.y - st.
+        ball.style.left = ballPos.x + "px";
+        ball.style.top = (ballPos.y - st) + "px";
+
+
+        // 3. Bouger les Ancres (Textes)
+        // C'est ici que la magie opère.
+        anchors.forEach((anchor, i) => {
+            // On trouve le point précis sur la courbe pour cette ancre
+            // anchorPoints[i] est un pourcentage fixe (ex: 0.125 pour la 1ère ancre)
+            const pointOnCurve = visibleLine.getPointAtLength(pathLength * anchorPoints[i]);
+            
+            // Positionnement PHYSIQUE
+            // L'ancre doit être au point X,Y de la courbe.
+            // Mais comme le "monde" remonte de -st, on doit appliquer le même décalage.
+            const screenX = pointOnCurve.x;
+            const screenY = pointOnCurve.y - st;
+            
+            // On applique la position brute. Pas de parallax, juste du "glueing".
+            anchor.style.transform = `translate(${screenX}px, ${screenY}px)`;
+
+            // Gestion de l'OPACITÉ (0 -> 1 -> 0)
+            // On calcule où se trouve l'élément sur l'écran (viewport)
+            const viewportCenter = innerHeight / 2;
+            const distFromCenter = Math.abs(screenY - viewportCenter);
+            
+            // Zone de visibilité : disons +/- 30% de la hauteur d'écran
+            const fadeRange = innerHeight * 0.35; 
+            
+            // Calcul progressif
+            let opacity = 1 - (distFromCenter / fadeRange);
+            // Clamp entre 0 et 1
+            opacity = Math.max(0, Math.min(1, opacity));
+            
+            // Petit easing pour que ça soit smooth
+            opacity = Math.pow(opacity, 1.5);
+
+            anchor.style.opacity = opacity;
+        });
+
+        requestAnimationFrame(animate);
+    }
+
+    // Init
+    drawCurve();
+    animate();
+    
+    // Resize
+    window.addEventListener("resize", () => {
+        drawCurve();
+    });
+</script>
+
+</body>
+</html>
+
+
